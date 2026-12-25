@@ -221,20 +221,26 @@ button {
 
 .sidebar::-webkit-scrollbar,
 .job-scroll::-webkit-scrollbar,
-.stderr-pre::-webkit-scrollbar {
+.stderr-pre::-webkit-scrollbar,
+.lan-modal::-webkit-scrollbar,
+.lan-queue-rows::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 .sidebar::-webkit-scrollbar-track,
 .job-scroll::-webkit-scrollbar-track,
-.stderr-pre::-webkit-scrollbar-track {
+.stderr-pre::-webkit-scrollbar-track,
+.lan-modal::-webkit-scrollbar-track,
+.lan-queue-rows::-webkit-scrollbar-track {
   background: transparent;
 }
 
 .sidebar::-webkit-scrollbar-thumb,
 .job-scroll::-webkit-scrollbar-thumb,
-.stderr-pre::-webkit-scrollbar-thumb {
+.stderr-pre::-webkit-scrollbar-thumb,
+.lan-modal::-webkit-scrollbar-thumb,
+.lan-queue-rows::-webkit-scrollbar-thumb {
   background: rgba(139, 152, 171, 0.3);
   background-clip: padding-box;
   border: 1px solid transparent;
@@ -243,19 +249,25 @@ button {
 
 .sidebar::-webkit-scrollbar-thumb:hover,
 .job-scroll::-webkit-scrollbar-thumb:hover,
-.stderr-pre::-webkit-scrollbar-thumb:hover {
+.stderr-pre::-webkit-scrollbar-thumb:hover,
+.lan-modal::-webkit-scrollbar-thumb:hover,
+.lan-queue-rows::-webkit-scrollbar-thumb:hover {
   background-color: rgba(139, 152, 171, 0.55);
 }
 
 .sidebar::-webkit-scrollbar-button,
 .job-scroll::-webkit-scrollbar-button,
-.stderr-pre::-webkit-scrollbar-button {
+.stderr-pre::-webkit-scrollbar-button,
+.lan-modal::-webkit-scrollbar-button,
+.lan-queue-rows::-webkit-scrollbar-button {
   display: none;
 }
 
 .sidebar::-webkit-scrollbar-corner,
 .job-scroll::-webkit-scrollbar-corner,
-.stderr-pre::-webkit-scrollbar-corner {
+.stderr-pre::-webkit-scrollbar-corner,
+.lan-modal::-webkit-scrollbar-corner,
+.lan-queue-rows::-webkit-scrollbar-corner {
   background: transparent;
 }
 
@@ -899,4 +911,483 @@ button {
 
 .path-inline input {
   flex: 1;
+}
+
+/* Phone transfer */
+.lan-topbar-btn {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.lan-topbar-btn.running {
+  border-color: rgba(34, 197, 94, 0.4);
+  background: var(--success-soft);
+  color: #86efac;
+}
+
+.lan-topbar-btn.running:hover:not(:disabled) {
+  border-color: rgba(34, 197, 94, 0.58);
+  background: rgba(34, 197, 94, 0.2);
+}
+
+.lan-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--success);
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.14);
+  flex-shrink: 0;
+}
+
+.modal.lan-modal {
+  width: min(760px, 94vw);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  gap: 12px;
+  padding: 16px 18px;
+}
+
+.lan-modal-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.lan-modal-icon {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-elev);
+  color: var(--muted);
+}
+
+.lan-modal-icon.running {
+  border-color: rgba(34, 197, 94, 0.35);
+  background: var(--success-soft);
+  color: #86efac;
+}
+
+.lan-modal-title h2 {
+  display: block;
+}
+
+.lan-modal-title > div > span {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.lan-error-banner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  border-radius: 8px;
+  background: var(--danger-soft);
+  color: #fecaca;
+  font-size: 12px;
+}
+
+.lan-error-banner .icon-btn {
+  width: 24px;
+  height: 24px;
+  border-color: rgba(239, 68, 68, 0.25);
+  background: transparent;
+  color: #fecaca;
+}
+
+.lan-start-panel {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) auto auto;
+  align-items: end;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-elev);
+}
+
+.lan-port-field,
+.lan-url-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.lan-port-field label,
+.lan-url-box label {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.lan-port-field input,
+.lan-url-row input {
+  width: 100%;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+  font-size: 12px;
+  outline: none;
+}
+
+.lan-port-field input:focus,
+.lan-url-row input:focus {
+  border-color: var(--accent);
+}
+
+.lan-start-button {
+  min-height: 32px;
+}
+
+.lan-section-block,
+.lan-control-column,
+.lan-qr-column,
+.lan-queue-section {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+
+.lan-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.lan-section-title span:last-child {
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.lan-network-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lan-network-group {
+  padding: 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-elev);
+}
+
+.lan-network-group-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 7px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.lan-network-group-title span:first-child {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.lan-network-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 6px;
+}
+
+.lan-address-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--text);
+  text-align: left;
+}
+
+.lan-address-option:hover {
+  background: var(--panel-hover);
+}
+
+.lan-address-option.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.lan-address-icon {
+  width: 27px;
+  height: 27px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #93c5fd;
+}
+
+.lan-address-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.lan-address-copy strong {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lan-address-copy span {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lan-address-selected,
+.lan-address-choose {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.lan-address-selected {
+  color: #93c5fd;
+  font-weight: 600;
+}
+
+.lan-address-choose {
+  color: var(--muted);
+}
+
+.lan-running-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 11px;
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  border-radius: 8px;
+  background: var(--success-soft);
+}
+
+.lan-running-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.lan-running-status strong {
+  color: #86efac;
+  font-weight: 600;
+}
+
+.lan-running-status span:last-child {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lan-running-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.lan-running-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(270px, 0.92fr);
+  align-items: start;
+  gap: 14px;
+}
+
+.lan-qr-box {
+  width: 216px;
+  min-height: 216px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  padding: 7px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: #18252d;
+}
+
+.lan-qr-svg {
+  width: 100%;
+  line-height: 0;
+}
+
+.lan-qr-svg svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.lan-url-row {
+  display: flex;
+  gap: 6px;
+}
+
+.lan-url-row input {
+  min-width: 0;
+  flex: 1;
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 11px;
+}
+
+.lan-url-row .btn {
+  min-height: 32px;
+  flex-shrink: 0;
+  padding: 6px 9px;
+}
+
+.lan-address-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.lan-address-chip span:nth-of-type(1) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lan-address-chip span:last-child {
+  margin-left: auto;
+  color: #93c5fd;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lan-queue-section {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.lan-queue-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.lan-queue-panel {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-elev);
+}
+
+.lan-queue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.lan-queue-head > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.lan-queue-head strong {
+  color: var(--text);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lan-queue-rows {
+  max-height: 124px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+}
+
+.lan-queue-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 7px;
+  border-radius: 5px;
+  background: var(--bg);
+  font-size: 11px;
+}
+
+.lan-queue-file span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lan-queue-file small {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lan-queue-empty {
+  padding: 16px 8px;
+  border: 1px dashed var(--border);
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}
+
+.lan-modal-footer {
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.lan-modal-footer > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
 }

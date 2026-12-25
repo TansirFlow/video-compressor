@@ -2,11 +2,13 @@ pub mod commands;
 pub mod error;
 pub mod ffmpeg;
 pub mod jobs;
+pub mod lan;
 pub mod store;
 
 use commands::AppState;
 use ffmpeg::locator::FfmpegCache;
 use jobs::manager::JobManager;
+use lan::LanServer;
 use std::sync::Arc;
 use store::config::ConfigStore;
 use tauri::{Manager, RunEvent};
@@ -35,12 +37,14 @@ pub fn run() {
                 Arc::clone(&ffmpeg_cache),
                 initial_settings.max_concurrency,
             ));
+            let lan = Arc::new(LanServer::new(app.handle().clone(), &app_data_dir));
 
             app.manage(AppState {
                 app_data_dir,
                 store,
                 ffmpeg_cache,
                 jobs,
+                lan,
             });
             Ok(())
         })
@@ -56,6 +60,12 @@ pub fn run() {
             commands::clear_history,
             commands::open_in_folder,
             commands::open_file,
+            lan::lan_server_info,
+            lan::start_lan_server,
+            lan::stop_lan_server,
+            lan::list_lan_files,
+            lan::publish_lan_output,
+            lan::lan_qr_svg,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
@@ -63,7 +73,10 @@ pub fn run() {
     app.run(|handle, event| {
         if let RunEvent::Exit = event {
             if let Some(state) = handle.try_state::<AppState>() {
-                tauri::async_runtime::block_on(state.jobs.cancel_all());
+                tauri::async_runtime::block_on(async {
+                    state.jobs.cancel_all().await;
+                    state.lan.stop().await;
+                });
             }
         }
     });

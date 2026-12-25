@@ -174,6 +174,49 @@ export interface AppSettings {
   history: HistoryItem[];
 }
 
+export type LanAddressKind = "lan" | "tailscale" | "other";
+
+export interface LanAddress {
+  id: string;
+  kind: LanAddressKind;
+  groupLabel: string;
+  interfaceName: string;
+  ip: string;
+}
+
+export interface LanServerInfo {
+  running: boolean;
+  port: number;
+  accessKey: string | null;
+  addresses: LanAddress[];
+  inboxDir: string;
+  sharedDir: string;
+}
+
+export interface LanInboxFile {
+  name: string;
+  size: number;
+  mtimeMs: number;
+  path: string;
+}
+
+export interface LanSharedFile {
+  name: string;
+  size: number;
+  mtimeMs: number;
+}
+
+export interface LanFilesInfo {
+  inbox: LanInboxFile[];
+  shared: LanSharedFile[];
+}
+
+export interface LanUploadEvent {
+  path: string;
+  name: string;
+  size: number;
+}
+
 export interface QueueJob {
   id: string;
   inputPath: string;

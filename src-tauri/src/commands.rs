@@ -7,6 +7,7 @@ use crate::jobs::model::{
     AppSettings, DownloadEvent, EnqueueItem, EnvReport, FfmpegInfo, JobEvent, MediaInfo,
     MirrorChoice, ProbeEvent,
 };
+use crate::lan::LanServer;
 use crate::store::config::ConfigStore;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -19,6 +20,7 @@ pub struct AppState {
     pub store: Arc<ConfigStore>,
     pub ffmpeg_cache: Arc<FfmpegCache>,
     pub jobs: Arc<JobManager>,
+    pub lan: Arc<LanServer>,
 }
 
 const VIDEO_EXTS: &[&str] = &[

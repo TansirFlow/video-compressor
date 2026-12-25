@@ -1,25 +1,36 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Copy,
   Cpu,
   Download,
   Film,
   FolderOpen,
   History,
+  Link2,
   Loader2,
+  Network,
   Play,
+  QrCode,
+  RadioTower,
   RefreshCw,
+  Router,
   RotateCcw,
   Settings,
+  Smartphone,
   Square,
   Trash2,
   Upload,
+  Wifi,
+  WifiOff,
   X,
 } from "lucide-react";
 import {
@@ -29,6 +40,12 @@ import {
   EnqueueItem,
   EnvReport,
   JobEvent,
+  LanAddress,
+  LanAddressKind,
+  LanFilesInfo,
+  LanServerInfo,
+  LanSharedFile,
+  LanUploadEvent,
   MediaInfo,
   MirrorChoice,
   PresetId,
@@ -105,6 +122,34 @@ function validateTargetSize(raw: string): { value: number | null; error: string 
   return { value: num, error: null };
 }
 
+function validateLanPort(raw: string): { value: number | null; error: string | null } {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    return { value: null, error: "请输入 1024–65535 之间的整数端口" };
+  }
+  const port = Number(trimmed);
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+    return { value: null, error: "端口需在 1024–65535 之间" };
+  }
+  return { value: port, error: null };
+}
+
+const LAN_GROUP_ORDER: LanAddressKind[] = ["lan", "tailscale", "other"];
+
+function preferredLanAddressId(
+  addresses: LanAddress[],
+  currentId: string | null
+): string | null {
+  if (currentId && addresses.some((address) => address.id === currentId)) {
+    return currentId;
+  }
+  for (const kind of LAN_GROUP_ORDER) {
+    const match = addresses.find((address) => address.kind === kind);
+    if (match) return match.id;
+  }
+  return addresses[0]?.id ?? null;
+}
+
 function makeId(): string {
   if (typeof crypto !== "undefined" && crypto.randomUUID) {
     return crypto.randomUUID();
@@ -153,6 +198,17 @@ export default function App() {
   const [targetSizeDraft, setTargetSizeDraft] = useState("50");
   const [targetSizeError, setTargetSizeError] = useState<string | null>(null);
   const targetSizeInputRef = useRef<HTMLInputElement | null>(null);
+
+  // 手机互传
+  const [lanOpen, setLanOpen] = useState(false);
+  const [lanInfo, setLanInfo] = useState<LanServerInfo | null>(null);
+  const [lanFiles, setLanFiles] = useState<LanFilesInfo | null>(null);
+  const [lanPortDraft, setLanPortDraft] = useState("8765");
+  const [lanSelectedId, setLanSelectedId] = useState<string | null>(null);
+  const [lanQrSvg, setLanQrSvg] = useState("");
+  const [lanBusy, setLanBusy] = useState(false);
+  const [lanError, setLanError] = useState<string | null>(null);
+  const [lanCopied, setLanCopied] = useState(false);
 
   const jobsRef = useRef(jobs);
   jobsRef.current = jobs;
@@ -282,6 +338,148 @@ export default function App() {
     }
   }, []);
 
+  const refreshLanFiles = useCallback(async (): Promise<LanFilesInfo | null> => {
+    try {
+      const files = await invoke<LanFilesInfo>("list_lan_files");
+      setLanFiles(files);
+      return files;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const refreshLanInfo = useCallback(
+    async (queueInbox = false) => {
+      try {
+        const info = await invoke<LanServerInfo>("lan_server_info");
+        setLanInfo(info);
+        setLanSelectedId((current) =>
+          preferredLanAddressId(info.addresses, current)
+        );
+        if (info.running) {
+          setLanPortDraft(String(info.port));
+          const files = await refreshLanFiles();
+          if (queueInbox && files && files.inbox.length > 0) {
+            void addPaths(files.inbox.map((file) => file.path));
+          }
+        }
+        return info;
+      } catch (err) {
+        setLanError(extractErrorMessage(err));
+        return null;
+      }
+    },
+    [addPaths, refreshLanFiles]
+  );
+
+  const openLanPanel = useCallback(() => {
+    setLanOpen(true);
+    setLanError(null);
+    void refreshLanInfo(false);
+  }, [refreshLanInfo]);
+
+  const handleStartLanServer = useCallback(async () => {
+    const check = validateLanPort(lanPortDraft);
+    if (check.error || check.value == null) {
+      setLanError(check.error ?? "请输入有效端口");
+      return;
+    }
+
+    setLanBusy(true);
+    setLanError(null);
+    try {
+      await invoke<LanServerInfo>("start_lan_server", { port: check.value });
+      const info = await refreshLanInfo(true);
+      if (info?.running) {
+        setLanPortDraft(String(info.port));
+        const completedOutputs = jobsRef.current
+          .filter((job) => job.status === "completed" && job.outputPath)
+          .map((job) => ({
+            inputPath: job.inputPath,
+            outputPath: job.outputPath as string,
+          }));
+        if (completedOutputs.length > 0) {
+          await Promise.allSettled(
+            completedOutputs.map(({ inputPath, outputPath }) =>
+              invoke<LanSharedFile | null>("publish_lan_output", {
+                inputPath,
+                outputPath,
+              })
+            )
+          );
+          await refreshLanFiles();
+        }
+      }
+    } catch (err) {
+      setLanError(extractErrorMessage(err));
+    } finally {
+      setLanBusy(false);
+    }
+  }, [lanPortDraft, refreshLanFiles, refreshLanInfo]);
+
+  const handleStopLanServer = useCallback(async () => {
+    setLanBusy(true);
+    setLanError(null);
+    try {
+      await invoke("stop_lan_server");
+      await refreshLanInfo(false);
+      setLanQrSvg("");
+    } catch (err) {
+      setLanError(extractErrorMessage(err));
+    } finally {
+      setLanBusy(false);
+    }
+  }, [refreshLanInfo]);
+
+  const handleCopyLanUrl = useCallback(async (url: string) => {
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      const textarea = document.createElement("textarea");
+      textarea.value = url;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      textarea.remove();
+    }
+    setLanCopied(true);
+    window.setTimeout(() => setLanCopied(false), 1600);
+  }, []);
+
+  useEffect(() => {
+    void refreshLanInfo(false);
+  }, [refreshLanInfo]);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    void listen<LanUploadEvent>("lan-upload-received", (event) => {
+      const uploaded = event.payload;
+      void addPaths([uploaded.path]).then(() => {
+        setNotice(`手机上传已加入压制队列：${uploaded.name}`);
+        void refreshLanFiles();
+      });
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [addPaths, refreshLanFiles]);
+
+  useEffect(() => {
+    if (!lanOpen || !lanInfo?.running) return;
+    void refreshLanFiles();
+    const timer = window.setInterval(() => {
+      void refreshLanFiles();
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [lanInfo?.running, lanOpen, refreshLanFiles]);
+
   // 监听 Tauri 原生拖拽
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -307,6 +505,10 @@ export default function App() {
 
   const handleJobEvent = useCallback(
     (ev: JobEvent) => {
+      const completedJob =
+        ev.event === "completed"
+          ? jobsRef.current.find((job) => job.id === ev.jobId)
+          : null;
       setJobs((prev) =>
         prev.map((job) => {
           if (job.id !== ev.jobId) return job;
@@ -370,12 +572,22 @@ export default function App() {
       );
 
       if (ev.event === "completed") {
+        void invoke<LanSharedFile | null>("publish_lan_output", {
+          inputPath: completedJob?.inputPath ?? null,
+          outputPath: ev.outputPath,
+        })
+          .then((published) => {
+            if (!published) return;
+            setNotice(`成片已发布到手机下载队列：${published.name}`);
+            void refreshLanFiles();
+          })
+          .catch((err) => setNotice(extractErrorMessage(err)));
         void invoke<AppSettings>("get_settings")
           .then((s) => setSettings(s))
           .catch(() => {});
       }
     },
-    []
+    [refreshLanFiles]
   );
 
   const startPendingJobs = useCallback(
@@ -561,6 +773,98 @@ export default function App() {
       ? `输出至 ${options.customOutputDir} · *${options.filenameSuffix}.mp4`
       : `输出至同目录 · *${options.filenameSuffix}.mp4`;
 
+  const lanAddresses = lanInfo?.addresses ?? [];
+  const selectedLanAddress =
+    lanAddresses.find((address) => address.id === lanSelectedId) ??
+    lanAddresses.find((address) => address.kind === "lan") ??
+    lanAddresses.find((address) => address.kind === "tailscale") ??
+    lanAddresses[0] ??
+    null;
+  const lanAccessUrl =
+    lanInfo?.running && lanInfo.accessKey && selectedLanAddress
+      ? `http://${selectedLanAddress.ip}:${lanInfo.port}/?key=${encodeURIComponent(
+          lanInfo.accessKey
+        )}`
+      : "";
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!lanInfo?.running || !lanAccessUrl) {
+      setLanQrSvg("");
+      return;
+    }
+    void invoke<string>("lan_qr_svg", { text: lanAccessUrl })
+      .then((svg) => {
+        if (!cancelled) setLanQrSvg(svg);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setLanQrSvg("");
+          setLanError(extractErrorMessage(err));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [lanAccessUrl, lanInfo?.running]);
+
+  const renderLanAddressGroups = () => {
+    if (lanAddresses.length === 0) {
+      return <div className="lan-queue-empty">未检测到可用 IPv4 地址</div>;
+    }
+
+    return LAN_GROUP_ORDER.map((kind) => {
+      const group = lanAddresses.filter((address) => address.kind === kind);
+      if (group.length === 0) return null;
+      const GroupIcon =
+        kind === "lan" ? Router : kind === "tailscale" ? RadioTower : Network;
+
+      return (
+        <div className="lan-network-group" key={kind}>
+          <div className="lan-network-group-title">
+            <span>{group[0].groupLabel}</span>
+            <span>{group.length} 个地址</span>
+          </div>
+          <div
+            className="lan-network-list"
+            role="radiogroup"
+            aria-label={group[0].groupLabel}
+          >
+            {group.map((address) => {
+              const active = selectedLanAddress?.id === address.id;
+              return (
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  className={`lan-address-option ${active ? "active" : ""}`}
+                  key={address.id}
+                  onClick={() => setLanSelectedId(address.id)}
+                >
+                  <span className="lan-address-icon">
+                    <GroupIcon size={14} />
+                  </span>
+                  <span className="lan-address-copy">
+                    <strong>{address.interfaceName}</strong>
+                    <span>{address.ip}</span>
+                  </span>
+                  {active ? (
+                    <span className="lan-address-selected">
+                      <Check size={12} />
+                      已选
+                    </span>
+                  ) : (
+                    <span className="lan-address-choose">选择</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      );
+    });
+  };
+
   return (
     <div className="app-shell">
       {/* Topbar */}
@@ -599,6 +903,15 @@ export default function App() {
               未检测到 FFmpeg
             </span>
           )}
+          <button
+            className={`btn lan-topbar-btn ${lanInfo?.running ? "running" : ""}`}
+            title="局域网手机互传"
+            onClick={openLanPanel}
+          >
+            {lanInfo?.running ? <Wifi size={14} /> : <Smartphone size={14} />}
+            手机互传
+            {lanInfo?.running && <span className="lan-live-dot" aria-hidden="true" />}
+          </button>
           <button
             className="icon-btn"
             title="重新检测环境"
@@ -1295,6 +1608,268 @@ export default function App() {
           </button>
         </div>
       </footer>
+
+      {/* Phone Transfer Modal */}
+      {lanOpen && (
+        <div className="modal-backdrop" onClick={() => setLanOpen(false)}>
+          <div
+            className="modal lan-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <div className="lan-modal-title">
+                <span
+                  className={`lan-modal-icon ${
+                    lanInfo?.running ? "running" : ""
+                  }`}
+                >
+                  <Smartphone size={17} />
+                </span>
+                <div>
+                  <h2>手机互传</h2>
+                  <span>
+                    {lanInfo?.running
+                      ? `服务运行中 · 端口 ${lanInfo?.port}`
+                      : "服务未启动"}
+                  </span>
+                </div>
+              </div>
+              <button
+                className="icon-btn"
+                title="关闭"
+                onClick={() => setLanOpen(false)}
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            {lanError && (
+              <div className="lan-error-banner" role="alert">
+                <AlertTriangle size={14} />
+                <span>{lanError}</span>
+                <button
+                  className="icon-btn"
+                  title="关闭提示"
+                  onClick={() => setLanError(null)}
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            )}
+
+            {!lanInfo?.running ? (
+              <>
+                <div className="lan-start-panel">
+                  <div className="lan-port-field">
+                    <label htmlFor="lan-port-input">服务端口</label>
+                    <input
+                      id="lan-port-input"
+                      type="text"
+                      inputMode="numeric"
+                      value={lanPortDraft}
+                      onChange={(e) => {
+                        setLanPortDraft(e.target.value);
+                        if (lanError) setLanError(null);
+                      }}
+                      onBlur={() => {
+                        const check = validateLanPort(lanPortDraft);
+                        if (check.error) {
+                          setLanError(check.error);
+                        } else if (check.value != null) {
+                          setLanPortDraft(String(check.value));
+                        }
+                      }}
+                    />
+                  </div>
+                  <button
+                    className="btn primary lan-start-button"
+                    disabled={lanBusy}
+                    onClick={() => void handleStartLanServer()}
+                  >
+                    {lanBusy ? (
+                      <Loader2 size={14} className="spin" />
+                    ) : (
+                      <Wifi size={14} />
+                    )}
+                    开启服务
+                  </button>
+                  <button
+                    className="btn"
+                    disabled={lanBusy}
+                    onClick={() => void refreshLanInfo(false)}
+                  >
+                    <RefreshCw size={14} />
+                    刷新网络
+                  </button>
+                </div>
+
+                <div className="lan-section-block">
+                  <div className="lan-section-title">
+                    <span>访问网络</span>
+                    <span>按网卡类型分组</span>
+                  </div>
+                  <div className="lan-network-groups">
+                    {renderLanAddressGroups()}
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="lan-running-bar">
+                  <div className="lan-running-status">
+                    <span className="lan-live-dot" aria-hidden="true" />
+                    <strong>手机互传已开启</strong>
+                    <span>端口 {lanInfo?.port}</span>
+                  </div>
+                  <div className="lan-running-actions">
+                    <button
+                      className="btn sm"
+                      disabled={lanBusy}
+                      onClick={() => void refreshLanInfo(false)}
+                    >
+                      <RefreshCw size={13} />
+                      刷新网络
+                    </button>
+                    <button
+                      className="btn danger sm"
+                      disabled={lanBusy}
+                      onClick={() => void handleStopLanServer()}
+                    >
+                      {lanBusy ? (
+                        <Loader2 size={13} className="spin" />
+                      ) : (
+                        <WifiOff size={13} />
+                      )}
+                      关闭服务
+                    </button>
+                  </div>
+                </div>
+
+                <div className="lan-running-grid">
+                  <div className="lan-control-column">
+                    <div className="lan-section-title">
+                      <span>手机访问网络</span>
+                      <span>{lanAddresses.length} 个可用地址</span>
+                    </div>
+                    <div className="lan-network-groups">
+                      {renderLanAddressGroups()}
+                    </div>
+                  </div>
+
+                  <div className="lan-qr-column">
+                    <div className="lan-section-title">
+                      <span>扫码访问</span>
+                      <span>{selectedLanAddress?.groupLabel ?? "未选择"}</span>
+                    </div>
+                    <div className="lan-qr-box">
+                      {lanQrSvg ? (
+                        <div
+                          className="lan-qr-svg"
+                          aria-label="手机访问二维码"
+                          dangerouslySetInnerHTML={{ __html: lanQrSvg }}
+                        />
+                      ) : (
+                        <Loader2 size={24} className="spin" />
+                      )}
+                    </div>
+                    <div className="lan-url-box">
+                      <label htmlFor="lan-access-url">访问链接</label>
+                      <div className="lan-url-row">
+                        <input
+                          id="lan-access-url"
+                          type="text"
+                          readOnly
+                          value={lanAccessUrl}
+                          onFocus={(e) => e.currentTarget.select()}
+                        />
+                        <button
+                          className="btn"
+                          disabled={!lanAccessUrl}
+                          onClick={() => void handleCopyLanUrl(lanAccessUrl)}
+                        >
+                          {lanCopied ? <Check size={14} /> : <Copy size={14} />}
+                          {lanCopied ? "已复制" : "复制"}
+                        </button>
+                      </div>
+                    </div>
+                    {selectedLanAddress && (
+                      <div className="lan-address-chip">
+                        <Link2 size={13} />
+                        <span>{selectedLanAddress.interfaceName}</span>
+                        <span>{selectedLanAddress.ip}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="lan-queue-section">
+                  <div className="lan-section-title">
+                    <span>同步队列</span>
+                    <span>
+                      待压制 {lanFiles?.inbox.length ?? 0} · 可下载{" "}
+                      {lanFiles?.shared.length ?? 0}
+                    </span>
+                  </div>
+                  <div className="lan-queue-grid">
+                    <div className="lan-queue-panel">
+                      <div className="lan-queue-head">
+                        <span>
+                          <RadioTower size={13} />
+                          待压制队列
+                        </span>
+                        <strong>{lanFiles?.inbox.length ?? 0}</strong>
+                      </div>
+                      <div className="lan-queue-rows">
+                        {lanFiles?.inbox.length ? (
+                          lanFiles.inbox.map((file) => (
+                            <div className="lan-queue-file" key={file.path}>
+                              <span title={file.path}>{file.name}</span>
+                              <small>{formatBytes(file.size)}</small>
+                            </div>
+                          ))
+                        ) : (
+                          <div className="lan-queue-empty">暂无待压制视频</div>
+                        )}
+                      </div>
+                    </div>
+                    <div className="lan-queue-panel">
+                      <div className="lan-queue-head">
+                        <span>
+                          <Download size={13} />
+                          可下载队列
+                        </span>
+                        <strong>{lanFiles?.shared.length ?? 0}</strong>
+                      </div>
+                      <div className="lan-queue-rows">
+                        {lanFiles?.shared.length ? (
+                          lanFiles.shared.map((file) => (
+                            <div className="lan-queue-file" key={file.name}>
+                              <span title={file.name}>{file.name}</span>
+                              <small>{formatBytes(file.size)}</small>
+                            </div>
+                          ))
+                        ) : (
+                          <div className="lan-queue-empty">暂无已发布成片</div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+
+            <div className="modal-footer lan-modal-footer">
+              <span>
+                <QrCode size={13} />
+                局域网 / Tailscale 地址独立分组
+              </span>
+              <button className="btn" onClick={() => setLanOpen(false)}>
+                关闭
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Settings Modal */}
       {settingsOpen && (
